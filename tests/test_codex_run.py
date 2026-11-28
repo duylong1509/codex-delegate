@@ -11,11 +11,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "codex_run.py")
 FAKE = os.path.join(HERE, "fake_codex.py")
 
+def model(slug, efforts, default="medium"):
+    return {"slug": slug, "visibility": "list", "default_reasoning_level": default,
+            "supported_reasoning_levels": [{"effort": e} for e in efforts]}
+
+
+ALL = ("low", "medium", "high", "xhigh")
 MODELS = {"models": [
-    {"slug": "m-big", "visibility": "list", "default_reasoning_level": "medium",
-     "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh")]},
-    {"slug": "m-small", "visibility": "list", "default_reasoning_level": "low",
-     "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium")]},
+    model("m-big", ALL), model("m-small", ("low", "medium"), "low"),
+    # các model mà TIERS trỏ tới
+    model("gpt-6-luna", ALL), model("gpt-6.2-sol", ALL), model("gpt-6.1-terra", ALL), model("gpt-6.2-astra", ALL),
 ]}
 
 
@@ -57,15 +62,47 @@ def test_ask_ok_defaults(env):
     code, out = run(env, "ask", "2+2?")
     assert code == 0, out
     assert "FAKE ANSWER" in out
-    assert "model=m-big effort=low" in out
+    assert "model=gpt-6.2-sol effort=medium (tier std)" in out
     c = calls(env)[-1]
     assert "-s" in c["argv"] and c["argv"][c["argv"].index("-s") + 1] == "read-only"
-    assert 'model_reasoning_effort="low"' in c["argv"]
+    assert c["argv"][c["argv"].index("-m") + 1] == "gpt-6.2-sol"
+    assert 'model_reasoning_effort="medium"' in c["argv"]
     assert "--skip-git-repo-check" in c["argv"]  # thư mục không phải git
     assert any(a.startswith('projects."') and a.endswith('.trust_level="trusted"') for a in c["argv"])
     assert "Rules for this run" in c["stdin"] and "2+2?" in c["stdin"]
     usage = (env["tmp"] / "skill_home" / "usage.jsonl").read_text(encoding="utf-8")
     assert "thread-fake-1" in usage
+
+
+@pytest.mark.parametrize("tier,model_slug,effort", [
+    ("lo", "gpt-6-luna", "low"), ("vision", "gpt-6.1-terra", "medium"),
+    ("pro", "gpt-6.2-astra", "high"), ("max", "gpt-6.2-astra", "xhigh")])
+def test_tier_sets_model_and_effort(env, tier, model_slug, effort):
+    code, out = run(env, "run", "x", "--tier", tier)
+    assert code == 0 and f"(tier {tier})" in out
+    argv = calls(env)[-1]["argv"]
+    assert argv[argv.index("-m") + 1] == model_slug and f'model_reasoning_effort="{effort}"' in argv
+
+
+def test_effort_overrides_tier(env):
+    code, out = run(env, "run", "x", "--tier", "pro", "--effort", "low")
+    assert code == 0 and "tier pro + ghi đè" in out
+    argv = calls(env)[-1]["argv"]
+    assert argv[argv.index("-m") + 1] == "gpt-6.2-astra" and 'model_reasoning_effort="low"' in argv
+
+
+def test_model_without_tier_skips_default_tier(env):
+    code, out = run(env, "run", "x", "--model", "m-small")
+    # effort lấy từ config.toml (medium), vì codex đọc config khi không có -c model_reasoning_effort
+    assert code == 0 and "model=m-small effort=medium (tham số)" in out
+    assert not any(a.startswith("model_reasoning_effort") for a in calls(env)[-1]["argv"])
+
+
+def test_image_defaults_to_vision(env):
+    img = env["work"] / "a.png"
+    img.write_bytes(b"\x89PNG")
+    code, out = run(env, "run", "describe", "-i", str(img))
+    assert code == 0 and "(tier vision)" in out
 
 
 def test_unknown_model_stops(env):
@@ -147,7 +184,7 @@ def test_review_preset_has_no_prompt(env):
     assert code == 0, out
     argv = calls(env)[-1]["argv"]
     assert argv[:3] == ["exec", "review", "--uncommitted"] and argv[-1] != "-"
-    assert 'model_reasoning_effort="high"' in argv
+    assert argv[argv.index("-m") + 1] == "gpt-6.2-astra" and 'model_reasoning_effort="high"' in argv
 
 
 def test_review_focus_uses_custom_prompt(env):
@@ -180,6 +217,7 @@ def test_schema_written(env):
 def test_models_and_doctor(env):
     code, out = run(env, "models")
     assert code == 0 and "m-small" in out and "model=m-big" in out
+    assert "std: gpt-6.2-sol · medium" in out and "KHÔNG có" not in out
     code, out = run(env, "doctor")
     assert code == 0 and "Logged in" in out
 

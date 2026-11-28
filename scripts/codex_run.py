@@ -33,6 +33,15 @@ HOME = os.environ.get("CODEX_SKILL_HOME") or os.path.join(
 CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
 
+# Tier -> (model, effort). Chọn theo mô tả model trong catalogue của Codex (2026-11-28).
+TIERS = {
+    "lo": ("gpt-6-luna", "low"),          # việc vặt
+    "std": ("gpt-6.2-sol", "medium"),     # mặc định: code thường ngày, hỏi đáp, tóm tắt
+    "vision": ("gpt-6.1-terra", "medium"),  # ảnh, ảnh chụp màn hình, bản vẽ
+    "pro": ("gpt-6.2-astra", "high"),     # review, nghiên cứu kỹ thuật, lỗi khó
+    "max": ("gpt-6.2-astra", "xhigh"),    # phản biện thiết kế, tính toán quan trọng
+}
+
 # Mã thoát
 OK, BAD_ARGS, CODEX_ERR, NOT_LOGGED_IN, MISSING = 0, 2, 3, 4, 6
 JOB_RUNNING, JOB_CANCELLED, TIMEOUT, JOB_DIED, BAD_MODEL = 10, 11, 12, 13, 14
@@ -495,7 +504,19 @@ def last_thread(cwd):
 
 # ---------------------------------------------------------------- lõi: một lần gọi codex
 
-def execute(o, task, label, sandbox="read-only", review=None, default_effort=None):
+def pick_model(o, default_tier):
+    """(model, effort, tier) sẽ truyền cho codex.
+
+    --tier đặt cả hai; --model / --effort ghi đè phần tương ứng. Nêu --model mà
+    không nêu --tier thì không áp tier mặc định (effort lấy từ --effort hoặc mặc định của model)."""
+    tier = getattr(o, "tier", None)
+    if not tier and not o.model:
+        tier = default_tier
+    m, e = TIERS[tier] if tier else (None, None)
+    return o.model or m, o.effort or e, tier
+
+
+def execute(o, task, label, sandbox="read-only", review=None, default_tier=None):
     """Dựng prompt và lệnh, chạy codex, in báo cáo. Trả mã thoát.
 
     review: None (exec thường) hoặc list tham số preset của `codex exec review`."""
@@ -507,10 +528,13 @@ def execute(o, task, label, sandbox="read-only", review=None, default_effort=Non
     if not prefix:
         say("không tìm thấy `codex` trong PATH. Cài Codex CLI rồi chạy `codex login`.")
         return MISSING
-    resolved = resolve_model(o.model, o.effort or default_effort)
+    model_arg, effort_arg, tier = pick_model(o, default_tier)
+    resolved = resolve_model(model_arg, effort_arg)
     if resolved is None:
         return BAD_MODEL
     model, effort, source = resolved
+    if tier:
+        source = f"tier {tier}" + (" + ghi đè" if (o.model or o.effort) else "")
 
     resume = getattr(o, "resume", None)
     if resume == "last":
@@ -560,10 +584,10 @@ def execute(o, task, label, sandbox="read-only", review=None, default_effort=Non
         cmd += ["-c", f'sandbox_mode="{sandbox}"']
     if not root:
         cmd += ["--skip-git-repo-check"]
-    if o.model:
-        cmd += ["-m", o.model]
-    if o.effort or default_effort:
-        cmd += ["-c", f'model_reasoning_effort="{o.effort or default_effort}"']
+    if model_arg:
+        cmd += ["-m", model_arg]
+    if effort_arg:
+        cmd += ["-c", f'model_reasoning_effort="{effort_arg}"']
     if getattr(o, "schema", None):
         schema = o.schema
         if not os.path.isfile(schema):  # chuỗi JSON: ghi ra tệp
@@ -630,7 +654,7 @@ def execute(o, task, label, sandbox="read-only", review=None, default_effort=Non
             say("cảnh báo: câu trả lời không phải JSON hợp lệ theo --schema")
 
     record_usage({"time": dt.datetime.now().isoformat(timespec="seconds"), "label": label, "cwd": cwd,
-                  "model": model, "effort": effort, "sandbox": sandbox, "thread_id": info["thread_id"],
+                  "tier": tier, "model": model, "effort": effort, "sandbox": sandbox, "thread_id": info["thread_id"],
                   "exit": code, "seconds": round(elapsed, 1), "usage": u, "run_dir": run_dir,
                   "changed": changed[:50]})
     if answer:
@@ -655,7 +679,7 @@ def cmd_ask(o):
     if not o.prompt:
         say("thiếu câu hỏi")
         return BAD_ARGS
-    return execute(o, o.prompt + ASK_NOTE, "ask", default_effort=None if o.model else "low")
+    return execute(o, o.prompt + ASK_NOTE, "ask", default_tier="std")
 
 
 def cmd_run(o):
@@ -670,7 +694,8 @@ def cmd_run(o):
     if o.allow and o.sandbox != "workspace-write":
         say("--allow chỉ có nghĩa với --sandbox workspace-write")
         return BAD_ARGS
-    return execute(o, task, "run", sandbox=o.sandbox)
+    # Có ảnh đính kèm thì mặc định tier vision
+    return execute(o, task, "run", sandbox=o.sandbox, default_tier="vision" if o.image else "std")
 
 
 def cmd_review(o):
@@ -688,19 +713,18 @@ def cmd_review(o):
             task += ADVERSARIAL_NOTE
         if o.focus:
             task += f"\nFocus especially on: {o.focus}"
-        return execute(o, task, "review-plan", default_effort=None if o.model else "high")
+        return execute(o, task, "review-plan", default_tier="pro")
     if len(presets) > 1:
         say("chỉ chọn một trong --uncommitted / --base / --commit")
         return BAD_ARGS
     if not git_root(os.path.abspath(o.cwd or ".")):
         say("review diff cần thư mục nằm trong git (hoặc dùng --plan)")
         return BAD_ARGS
-    eff = None if o.model else "high"
     if not (o.focus or o.adversarial):
         # Preset gốc của codex: không kèm prompt
         preset = ["--uncommitted"] if (o.uncommitted or not presets) else (
             ["--base", o.base] if o.base else ["--commit", o.commit])
-        return execute(o, None, "review", review=preset, default_effort=eff)
+        return execute(o, None, "review", review=preset, default_tier="pro")
     # Có --focus / --adversarial: codex không cho kèm prompt với preset, nên tự mô tả mục tiêu
     if o.base:
         target = f"the changes on this branch against base branch '{o.base}' (git diff {o.base}...HEAD)"
@@ -713,7 +737,7 @@ def cmd_review(o):
         task += ADVERSARIAL_NOTE
     if o.focus:
         task += f"\nFocus especially on: {o.focus}"
-    return execute(o, task, "review", review=[], default_effort=eff)
+    return execute(o, task, "review", review=[], default_tier="pro")
 
 
 def cmd_models(o):
@@ -722,7 +746,13 @@ def cmd_models(o):
         say(f"không đọc được {os.path.join(CODEX_HOME, 'models_cache.json')}: chạy `codex` một lần để tạo")
         return MISSING
     m, e = config_defaults()
-    say(f"mặc định trong config.toml: model={m or '-'} effort={e or '-'}")
+    say(f"mặc định trong config.toml: model={m or '-'} effort={e or '-'} (chỉ dùng khi nêu --model mà không nêu --effort)")
+    say("tier của skill:")
+    slugs = {x["slug"]: x for x in models}
+    for name, (tm, te) in TIERS.items():
+        ok = tm in slugs and te in slugs[tm]["efforts"]
+        print(f"  {name}: {tm} · {te}" + ("" if ok else "  (KHÔNG có trong catalogue)"))
+    say("model trong catalogue:")
     print_models(models)
     return OK
 
@@ -748,6 +778,10 @@ def cmd_doctor(o):
         say("CẢNH BÁO: thiếu models_cache.json (không kiểm tra được --model / --effort)")
     else:
         say(f"catalogue: {len(models)} model")
+        slugs = {x["slug"]: x for x in models}
+        for name, (tm, te) in TIERS.items():
+            if tm not in slugs or te not in slugs[tm]["efforts"]:
+                say(f"CẢNH BÁO: tier {name} ({tm} · {te}) không có trong catalogue: sửa TIERS trong codex_run.py")
     m, e = config_defaults()
     say(f"mặc định config.toml: model={m or '-'} effort={e or '-'}")
     say("git: " + ("có" if shutil.which("git") else "KHÔNG có (mất kiểm tra workspace)"))
@@ -755,8 +789,8 @@ def cmd_doctor(o):
     if o.smoke and not bad:
         say("smoke: gọi ask một lần")
         o2 = argparse.Namespace(prompt="Reply with exactly: OK", cwd=tempfile.gettempdir(), model=o.model,
-                                effort=o.effort or "low", timeout=180, max_print=200, ephemeral=True)
-        bad = execute(o2, o2.prompt, "ask")
+                                effort=o.effort, tier=o.tier, timeout=180, max_print=200, ephemeral=True)
+        bad = execute(o2, o2.prompt, "ask", default_tier="lo")
     return bad
 
 
@@ -925,7 +959,7 @@ def cmd_job(o):
         extra = [x for x in rest[1:] if x != turn]
         args = ["run", turn, "--resume", thread, "--cwd", meta.get("cwd") or os.getcwd()]
         old = read_json(os.path.join(job_dir(job_id), "job.json"))["args"]
-        for flag in ("--model", "--effort"):  # giữ model / effort đã dùng nếu không ghi đè
+        for flag in ("--tier", "--model", "--effort"):  # giữ tier / model / effort đã dùng nếu không ghi đè
             if flag in old and flag not in extra:
                 args += [flag, old[old.index(flag) + 1]]
         start_job(args + extra, meta.get("cwd") or os.getcwd(), parent=job_id)
@@ -938,7 +972,8 @@ def cmd_job(o):
 
 def common(p):
     p.add_argument("--cwd", help="thư mục codex làm việc (mặc định: thư mục hiện tại)")
-    p.add_argument("--model", "-m", help="model codex (xem lệnh models)")
+    p.add_argument("--tier", choices=list(TIERS), help="lo / std / vision / pro / max (xem lệnh models)")
+    p.add_argument("--model", "-m", help="model codex (ghi đè model của tier)")
     p.add_argument("--effort", choices=EFFORTS, help="model_reasoning_effort")
     p.add_argument("--timeout", type=float, default=600, help="giây (mặc định 600)")
     p.add_argument("--max-print", type=int, default=6000)
@@ -952,6 +987,7 @@ def parser():
 
     p = sub.add_parser("doctor")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--tier", choices=list(TIERS))
     p.add_argument("--model")
     p.add_argument("--effort", choices=EFFORTS)
 

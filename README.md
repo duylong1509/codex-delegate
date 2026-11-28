@@ -9,6 +9,7 @@ Skill cho Claude Code để điều phối OpenAI Codex CLI (`codex exec`), kèm
 - `job`: chạy nền: start, wait (mã thoát theo trạng thái), observe, result, continue, status, cancel.
 - Mọi lần chạy: kiểm tra `--model` / `--effort` với catalogue của Codex, ghi sự kiện JSONL ngay khi nhận, so `git status` trước và sau (cảnh báo khi lệnh chỉ đọc mà tệp đổi), giữ nguyên văn lỗi của Codex, ghi `usage.jsonl`.
 - `doctor` (`--smoke` gọi thử một lần), `models`.
+- Năm tier: `lo` (gpt-6-luna · low), `std` (gpt-6.2-sol · medium, mặc định), `vision` (gpt-6.1-terra · medium), `pro` (gpt-6.2-astra · high, mặc định của review), `max` (gpt-6.2-astra · xhigh). `--model` / `--effort` ghi đè được.
 
 ## Test
 ```bash

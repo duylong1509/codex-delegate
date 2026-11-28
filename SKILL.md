@@ -1,6 +1,6 @@
 ---
 name: codex
-description: Gọi OpenAI Codex CLI (codex exec, model GPT) khi người dùng yêu cầu rõ dùng Codex - hỏi nhanh, nghiên cứu mã / tài liệu, review chéo diff hoặc kế hoạch, giao việc có quyền ghi (chỉ khi được cho phép), job nền (wait / observe / continue), nối tiếp hội thoại, subagent codex-delegate (chỉ khi được yêu cầu). Chọn model và reasoning effort theo độ khó hoặc theo lời người dùng.
+description: Gọi OpenAI Codex CLI (codex exec, model GPT) khi người dùng yêu cầu rõ dùng Codex - hỏi nhanh, nghiên cứu mã / tài liệu, review chéo diff hoặc kế hoạch, đọc ảnh, giao việc có quyền ghi (chỉ khi được cho phép), job nền (wait / observe / continue), nối tiếp hội thoại, subagent codex-delegate (chỉ khi được yêu cầu). Chọn tier lo / std / vision / pro / max theo loại việc, hoặc model + effort người dùng nêu.
 ---
 
 # Gọi OpenAI Codex CLI (codex)
@@ -12,13 +12,24 @@ Mọi lần gọi đi qua `scripts/codex_run.py` (thư mục skill: `~/.claude/s
 - **Quyền ghi** (`--sandbox workspace-write`) và **subagent `codex-delegate`**: chỉ khi người dùng ra lệnh rõ cho chính việc đó. Lời đồng ý trước đó không áp dụng cho việc sau.
 - Không gửi khóa API, mật khẩu, token hay dữ liệu nhạy cảm tới Codex.
 
-## Chọn model và effort
-- `python ~/.claude/skills/codex/scripts/codex_run.py models` liệt kê model trong catalogue (`~/.codex/models_cache.json`), các effort mỗi model hỗ trợ và mặc định trong `config.toml`. Model ẩn (`hide`) vẫn dùng được nếu người dùng nêu.
-- Không nêu `--model` thì Codex dùng model trong `~/.codex/config.toml`. Script luôn in model / effort thực dùng và nguồn (tham số / config.toml): luôn báo lại cho người dùng.
-- Effort: `low` việc vặt · `medium` việc thường · `high` review, suy luận khó · `xhigh` / `max` / `ultra` rất khó và rất tốn (hỏi người dùng trước).
-- Mặc định của script khi không nêu `--model`: `ask` dùng effort `low`, `review` dùng `high`, `run` theo `config.toml`.
-- Người dùng nêu model hay effort thì dùng đúng như vậy. Phân vân, hoặc việc tốn nhiều (effort ≥ `xhigh`, job dài, quyền ghi) thì hỏi.
-- `--model` / `--effort` được kiểm tra với catalogue trước khi chạy; không khớp thì dừng với mã 14 và liệt kê lựa chọn hợp lệ. **Không tự thay model / effort khác**, kể cả sau khi lỗi.
+## Chọn tier
+| Tier | Model · effort | Dùng cho |
+|---|---|---|
+| `lo` | `gpt-6-luna` · low | Việc vặt: định dạng, tra cứu ngắn, câu hỏi một dòng |
+| `std` | `gpt-6.2-sol` · medium | **Mặc định**: code thường ngày, hỏi đáp kỹ thuật, tóm tắt, khung mã / test |
+| `vision` | `gpt-6.1-terra` · medium | Đọc ảnh, ảnh chụp màn hình, bản vẽ |
+| `pro` | `gpt-6.2-astra` · high | Review diff / kế hoạch, nghiên cứu tài liệu kỹ thuật, lỗi khó |
+| `max` | `gpt-6.2-astra` · xhigh | Phản biện thiết kế, logic tính toán quan trọng (hỏi người dùng trước) |
+
+- Bảng chọn theo mô tả model trong catalogue của Codex (2026-11-28), chưa đo chất lượng / tốc độ thực tế. Mô tả: astra "most capable", sol "fast, go-to for coding", terra "visual understanding and computer use", luna "fast and affordable for easier tasks".
+- Người dùng nêu tier, model hay effort thì dùng đúng như vậy. Không nêu thì Claude tự chọn tier theo bảng. Phân vân giữa hai tier, hoặc việc tốn nhiều (`max`, job dài, quyền ghi) thì hỏi.
+- Kết quả dùng cho tính toán, thiết kế hay cách hiểu tiêu chuẩn thì không dùng `lo`.
+- Effort `max` / `ultra`, các model thế hệ trước / legacy (`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-5.6-*`) và model ẩn (`gpt-reserve`) chỉ dùng khi người dùng yêu cầu đích danh. Không dùng `codex-auto-review` để giao việc (đó là model Codex tự duyệt quyền).
+- Mặc định của script: `run` và `ask` dùng `std` (`run` có `-i ảnh` thì `vision`), `review` dùng `pro`, `doctor --smoke` dùng `lo`.
+- `--model` / `--effort` ghi đè phần tương ứng của tier (ví dụ `--tier pro --effort xhigh`). Nêu `--model` mà không nêu `--tier` thì không áp tier; effort lấy từ `--effort`, nếu không có thì từ `~/.codex/config.toml`.
+- Luôn nói tier, model và effort đã dùng khi báo kết quả (script in ở dòng đầu, kèm nguồn: `tier std`, `tier pro + ghi đè`, `tham số`).
+- `models` liệt kê tier, toàn bộ catalogue (`~/.codex/models_cache.json`) và effort mỗi model hỗ trợ. `doctor` cảnh báo khi một tier trỏ tới model / effort không còn trong catalogue: sửa `TIERS` trong `codex_run.py`.
+- Cặp model / effort được kiểm tra với catalogue trước khi chạy; không khớp thì dừng với mã 14 và liệt kê lựa chọn hợp lệ. **Không tự thay model / effort khác**, kể cả sau khi lỗi.
 
 ## Quyền
 - Mặc định `--sandbox read-only`: Codex đọc được tệp và chạy lệnh chỉ đọc trong sandbox, không ghi được.
@@ -29,13 +40,13 @@ Mọi lần gọi đi qua `scripts/codex_run.py` (thư mục skill: `~/.claude/s
 - **Kiểm tra workspace** (khi thư mục nằm trong git): script chụp `git status` cùng mtime / cỡ tệp trước và sau, rồi báo tệp nào đổi. Lệnh chỉ đọc mà có tệp đổi thì in `CẢNH BÁO: lệnh chỉ đọc...`: xem do Codex hay do người dùng / tiến trình khác, và báo người dùng. Ngoài git thì script cảnh báo tệp sửa sẽ không review hay hoàn tác được.
 
 ## Lệnh
-Chạy từ thư mục Codex cần làm việc, hoặc dùng `--cwd`. Tham số chung: `--model`, `--effort`, `--cwd`, `--timeout` (giây, mặc định 600), `--max-print`, `--add-dir`, `--ephemeral`.
+Chạy từ thư mục Codex cần làm việc, hoặc dùng `--cwd`. Tham số chung: `--tier`, `--model`, `--effort`, `--cwd`, `--timeout` (giây, mặc định 600), `--max-print`, `--add-dir`, `--ephemeral`.
 
 ```bash
-python ~/.claude/skills/codex/scripts/codex_run.py doctor [--smoke [--model M]]
+python ~/.claude/skills/codex/scripts/codex_run.py doctor [--smoke]
 python ~/.claude/skills/codex/scripts/codex_run.py models
-python ~/.claude/skills/codex/scripts/codex_run.py ask "<câu hỏi ngắn>"
-python ~/.claude/skills/codex/scripts/codex_run.py run "<prompt>" [--digest] [--role research] [--schema '<json>'|tệp] [-i ảnh.png]
+python ~/.claude/skills/codex/scripts/codex_run.py ask "<câu hỏi ngắn>" [--tier lo]
+python ~/.claude/skills/codex/scripts/codex_run.py run "<prompt>" --tier pro [--digest] [--role research] [--schema '<json>'|tệp] [-i ảnh.png]
 python ~/.claude/skills/codex/scripts/codex_run.py run --prompt-file prompt.md
 python ~/.claude/skills/codex/scripts/codex_run.py run "<hỏi tiếp>" --resume last
 python ~/.claude/skills/codex/scripts/codex_run.py run "<việc>" --sandbox workspace-write --allow src/x.py --allow tests/
@@ -48,8 +59,8 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 
 ### ask: hỏi nhanh
 - Dặn Codex trả lời ngay, không chạy lệnh / đọc tệp, nói "không chắc" thay vì đoán. Script báo nếu Codex vẫn chạy lệnh.
-- Câu hỏi về tính toán, thiết kế, cách hiểu tiêu chuẩn thì nâng `--effort high` trở lên.
-- `doctor --smoke` gọi `ask` một lần với effort `low` (nên kèm `--model` nhỏ, ví dụ `gpt-5.6-luna`) để thử cài đặt.
+- Mặc định `std`; câu hỏi một dòng dùng `--tier lo`; câu hỏi về tính toán, thiết kế, cách hiểu tiêu chuẩn dùng `--tier pro` trở lên.
+- `doctor --smoke` gọi `ask` một lần bằng tier `lo` để thử cài đặt (tốn rất ít quota).
 
 ### run
 - Prompt nhiều dòng: `--prompt-file`.
@@ -57,7 +68,7 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 - **Digest** (`--digest [--digest-words N]`): tóm tắt có vị trí (file:line, điều khoản + trang, URL), đánh dấu INFERRED / UNCERTAIN. Cảnh báo khi dài quá 8000 ký tự.
 - **`--role research`**: hợp đồng bằng chứng (mọi khẳng định kèm nguồn, tách quan sát và suy luận, mục "Unverified" ở cuối).
 - **`--schema`** (chuỗi JSON hoặc tệp): Codex trả JSON theo schema, script ghi `structured.json`.
-- **`-i ảnh`**: đính kèm ảnh (lặp lại được).
+- **`-i ảnh`**: đính kèm ảnh (lặp lại được); không nêu tier / model thì tự dùng `vision`.
 
 ### review: review chéo bằng model khác
 - Không cờ: dùng preset gốc `codex exec review --uncommitted` (staged + unstaged + untracked). `--base B`, `--commit SHA` cũng là preset gốc.
@@ -71,12 +82,12 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 - **Chờ, không hỏi liên tục**: chạy `job wait ID --timeout 10m` bằng Bash `run_in_background`, mỗi job một lệnh wait. Mã thoát của `wait`: mã của chính job khi xong (0, 3, 12, 17...), 10 còn chạy (job **không** bị dừng: chờ tiếp), 11 đã hủy, 13 dừng bất thường. Không dùng vòng lặp sleep hay gọi `job status` định kỳ.
 - `job observe ID`: ảnh chụp có giới hạn (8 mục gần nhất, số lệnh / tệp sửa, đuôi câu trả lời). Chỉ dùng khi người dùng hỏi tiến độ hoặc để chẩn đoán lỗi.
 - `job result ID`: in kết quả (mã 10 nếu còn chạy). "Xong" chỉ nghĩa là Codex đã trả lời; Claude vẫn phải đánh giá.
-- `job continue ID ["<lượt tiếp>"]`: nối tiếp hội thoại của job đã kết thúc trong một job mới (giữ model / effort cũ; cờ mới ghi đè). Lượt nối tiếp chạy `read-only`; quyền ghi phải nêu lại bằng `--sandbox workspace-write` khi người dùng đồng ý.
+- `job continue ID ["<lượt tiếp>"]`: nối tiếp hội thoại của job đã kết thúc trong một job mới (giữ tier / model / effort cũ; cờ mới ghi đè). Lượt nối tiếp chạy `read-only`; quyền ghi phải nêu lại bằng `--sandbox workspace-write` khi người dùng đồng ý.
 - `job cancel ID`: kiểm tra đúng tiến trình (pid + thời điểm khởi động), dừng cả cây tiến trình, ghi "đã hủy". Hủy **không** hoàn tác tệp đã ghi.
 
 ### Subagent `codex-delegate` (chỉ khi người dùng yêu cầu)
 - Định nghĩa ở `~/.claude/agents/codex-delegate.md` (model sonnet, chỉ có Bash / Read / Grep / Glob). Subagent tự chạy `codex_run.py`, kiểm tra kết quả, rồi trả báo cáo ngắn tiếng Việt, giữ ngữ cảnh phiên chính gọn.
-- Brief gửi subagent phải nêu đủ: lệnh con, model / effort (nếu có), thư mục, sandbox, đường dẫn được ghi, lệnh test, và cần kiểm tra gì. Claude vẫn kiểm tra lại các điểm then chốt trong báo cáo.
+- Brief gửi subagent phải nêu đủ: lệnh con, tier (hoặc model / effort), thư mục, sandbox, đường dẫn được ghi, lệnh test, và cần kiểm tra gì. Claude vẫn kiểm tra lại các điểm then chốt trong báo cáo.
 
 ## Mã thoát
 0 xong · 2 sai tham số · 3 Codex lỗi hoặc trả lời rỗng · 4 chưa đăng nhập · 6 thiếu `codex` · 10 job còn chạy (wait hết giờ) · 11 job đã hủy · 12 hết thời gian (nếu có ID hội thoại thì nối tiếp được bằng `--resume`: hỏi người dùng) · 13 job dừng bất thường · 14 model / effort không dùng được · 17 Codex đã trả lời rồi báo lỗi: câu trả lời vẫn được giao, đánh giá kỹ.
@@ -102,4 +113,4 @@ Thư mục skill là repo git riêng `https://github.com/duylong1509/codex-deleg
 - `%LOCALAPPDATA%\codex-skill\` (lần chạy, job, `usage.jsonl`) là dữ liệu riêng của từng máy, không nằm trong repo.
 
 ## Test của skill
-`python -m pytest -q tests` trong thư mục skill (khoảng 20 s). Test chạy offline với `tests/fake_codex.py` (biến `CODEX_SKILL_CODEX`, `CODEX_SKILL_HOME`, `CODEX_HOME` trỏ sang codex giả và thư mục tạm), không gọi model, không đọc cấu hình cá nhân. Chạy sau mỗi lần sửa script. Thử với Codex thật: `doctor --smoke --model gpt-5.6-luna` (tốn rất ít quota).
+`python -m pytest -q tests` trong thư mục skill (khoảng 20 s). Test chạy offline với `tests/fake_codex.py` (biến `CODEX_SKILL_CODEX`, `CODEX_SKILL_HOME`, `CODEX_HOME` trỏ sang codex giả và thư mục tạm), không gọi model, không đọc cấu hình cá nhân. Chạy sau mỗi lần sửa script. Thử với Codex thật: `doctor --smoke` (tier `lo`, tốn rất ít quota).

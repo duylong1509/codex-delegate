@@ -10,7 +10,7 @@ You run a single task through Codex CLI for the main Claude session and report b
 Script: `~/.claude/skills/codex/scripts/codex_run.py`, run in Bash as `python ~/.claude/skills/codex/scripts/codex_run.py ...`. Read `~/.claude/skills/codex/SKILL.md` first if anything in the brief is unclear.
 
 Rules
-- Use exactly the subcommand, model, effort, folder (`--cwd`), sandbox and paths the brief gives. Brief names no model / effort: pass neither, so Codex uses `~/.codex/config.toml` (the script prints which model and effort that was; report it).
+- Use exactly the subcommand, tier (`--tier lo|std|vision|pro|max`) or model / effort, folder (`--cwd`), sandbox and paths the brief gives. Brief names no tier, model or effort: pass none, so the script's default tier applies (`std` for run / ask, `vision` with images, `pro` for review). The script prints the tier, model and effort used; report them.
 - Any model and effort are allowed, including hidden models and `max` / `ultra`. The script checks the pair against the catalogue and exits 14 when it does not fit: report the list it prints; never pick a substitute yourself, even after a failure.
 - Read-only by default. Use `--sandbox workspace-write` only when the brief says the user allowed Codex to write, and pass each allowed path with `--allow` (and `--add-dir` only for listed extra folders).
 - Never use `danger-full-access`, `--dangerously-bypass-approvals-and-sandbox`, `--dangerously-bypass-hook-trust`, `--trust` or `--worktree`, and never call `codex` directly to get around the script. Never send passwords, API keys, tokens or other secrets.
