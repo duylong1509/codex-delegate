@@ -5,6 +5,8 @@
 Repo nên được clone thẳng vào ~/.claude/skills/codex. Nếu clone chỗ khác,
 các tệp skill được chép sang đó. Subagent trong agents/ luôn được chép vào
 ~/.claude/agents/; bản cũ khác nội dung được backup thành <tên>.bak.YYYYMMDD-HHMMSS.
+Các skill đi kèm trong skills/<tên>/ (ví dụ cockpit-codex-switch) được chép vào
+~/.claude/skills/<tên>/ với cùng quy tắc backup.
 Cuối cùng chạy `scripts/codex_run.py doctor`.
 """
 import argparse
@@ -59,6 +61,39 @@ def copy_agents(agents_dir):
         print(f"[install] subagent {name}: {state} -> {dst}")
 
 
+def copy_extra_skills(skills_root):
+    """Chép từng skill đi kèm trong skills/ ra ~/.claude/skills/<tên>/."""
+    base = os.path.join(REPO, "skills")
+    if not os.path.isdir(base):
+        return
+    for name in sorted(os.listdir(base)):
+        src_dir = os.path.join(base, name)
+        if not os.path.isfile(os.path.join(src_dir, "SKILL.md")):
+            continue
+        dst_dir = os.path.join(skills_root, name)
+        changed = 0
+        for root, dirs, files in os.walk(src_dir):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            rel = os.path.relpath(root, src_dir)
+            os.makedirs(os.path.join(dst_dir, rel), exist_ok=True)
+            for f in files:
+                if f.endswith(".pyc"):
+                    continue
+                src = os.path.join(root, f)
+                dst = os.path.join(dst_dir, rel, f)
+                if os.path.exists(dst) and filecmp.cmp(src, dst, shallow=False):
+                    continue
+                if os.path.exists(dst):
+                    # giữ bản cũ khác nội dung (có thể đã sửa tại chỗ trên máy này)
+                    backup = f"{dst}.bak.{stamp()}"
+                    shutil.copy2(dst, backup)
+                    print(f"[install] backup bản cũ: {backup}")
+                shutil.copy2(src, dst)
+                changed += 1
+        state = f"{changed} tệp cập nhật" if changed else "đã mới nhất"
+        print(f"[install] skill {name}: {state} -> {dst_dir}")
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--claude-dir", default=os.path.join(os.path.expanduser("~"), ".claude"))
@@ -71,6 +106,7 @@ def main(argv):
     else:
         copy_skill(skill_dir)
     copy_agents(os.path.join(o.claude_dir, "agents"))
+    copy_extra_skills(os.path.join(o.claude_dir, "skills"))
 
     if o.no_doctor:
         return 0

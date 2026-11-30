@@ -92,6 +92,7 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 ## Mã thoát
 0 xong · 2 sai tham số · 3 Codex lỗi hoặc trả lời rỗng · 4 chưa đăng nhập · 6 thiếu `codex` · 10 job còn chạy (wait hết giờ) · 11 job đã hủy · 12 hết thời gian (nếu có ID hội thoại thì nối tiếp được bằng `--resume`: hỏi người dùng) · 13 job dừng bất thường · 14 model / effort không dùng được · 17 Codex đã trả lời rồi báo lỗi: câu trả lời vẫn được giao, đánh giá kỹ.
 - Khi lỗi, script in nguyên văn lỗi của Codex (`lỗi gốc của codex`) cùng 20 dòng cuối stderr, chỉ thêm gợi ý khi khớp mẫu đã biết (đăng nhập, model, quota, mạng, quyền).
+- **Hết hạn mức** (`usage limit`, `quota`, `rate limit`, `429`, "You've hit your usage limit"): **bắt buộc** dùng skill `cockpit-codex-switch` để chuyển sang tài khoản Codex còn hạn mức trong Cockpit Tools, rồi nối tiếp đúng việc bị dừng (`job continue ID` / `--resume`) với sandbox và quyền ghi đã duyệt (người dùng 2026-11-30). Không chuyển khi còn job Codex khác đang chạy.
 - Mã 4: bảo người dùng chạy `codex login` trong terminal. Không thử lại.
 - Mã khác 0: báo nguyên văn các dòng `[codex]`. Không tự đổi model / effort khi chưa hỏi.
 
@@ -107,9 +108,10 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 ## Cài sang máy khác
 Thư mục skill là repo git riêng `https://github.com/duylong1509/codex-delegate` (private, nhánh `main`). Bản gốc của subagent ở `agents/codex-delegate.md`; `install.py` chép nó vào `~/.claude/agents/`.
 1. Máy mới cần Codex CLI (đã `codex login`), Python 3.11+, git, gh. Clone: `git clone https://github.com/duylong1509/codex-delegate.git ~/.claude/skills/codex`.
-2. `python ~/.claude/skills/codex/install.py`: chép subagent, chạy `doctor`.
+2. `python ~/.claude/skills/codex/install.py`: chép subagent, chép các skill đi kèm trong `skills/` (hiện có `cockpit-codex-switch`) ra `~/.claude/skills/<tên>/`, chạy `doctor`.
 3. Mở phiên Claude Code mới.
 - **Sửa skill**: sửa trong repo, commit message tiếng Anh, `git push`. Máy khác: `git -C ~/.claude/skills/codex pull --ff-only` rồi `install.py`.
+- **Skill đi kèm** (`skills/cockpit-codex-switch/`): bản gốc nằm trong repo; sửa ở repo rồi chạy `install.py` để chép ra `~/.claude/skills/cockpit-codex-switch/` (bản cài khác nội dung được backup). Máy để Cockpit Tools ở chỗ khác `D:\Cockpit.Tools_1.5.1_x64-portable\` thì đặt biến `COCKPIT_EXE`.
 - `%LOCALAPPDATA%\codex-skill\` (lần chạy, job, `usage.jsonl`) là dữ liệu riêng của từng máy, không nằm trong repo.
 
 ## Test của skill
