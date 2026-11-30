@@ -92,7 +92,7 @@ python ~/.claude/skills/codex/scripts/codex_run.py job continue ID ["<lượt ti
 ## Mã thoát
 0 xong · 2 sai tham số · 3 Codex lỗi hoặc trả lời rỗng · 4 chưa đăng nhập · 6 thiếu `codex` · 10 job còn chạy (wait hết giờ) · 11 job đã hủy · 12 hết thời gian (nếu có ID hội thoại thì nối tiếp được bằng `--resume`: hỏi người dùng) · 13 job dừng bất thường · 14 model / effort không dùng được · 17 Codex đã trả lời rồi báo lỗi: câu trả lời vẫn được giao, đánh giá kỹ.
 - Khi lỗi, script in nguyên văn lỗi của Codex (`lỗi gốc của codex`) cùng 20 dòng cuối stderr, chỉ thêm gợi ý khi khớp mẫu đã biết (đăng nhập, model, quota, mạng, quyền).
-- **Hết hạn mức** (`usage limit`, `quota`, `rate limit`, `429`, "You've hit your usage limit"): **bắt buộc** dùng skill `cockpit-codex-switch` để chuyển sang tài khoản Codex còn hạn mức trong Cockpit Tools, rồi nối tiếp đúng việc bị dừng (`job continue ID` / `--resume`) với sandbox và quyền ghi đã duyệt (người dùng 2026-11-30). Không chuyển khi còn job Codex khác đang chạy.
+- **Hết hạn mức** (`Your workspace is out of credits`, `usage limit`, `quota`, `rate limit`, `429`, "You've hit your usage limit"): **bắt buộc** dùng skill `cockpit-codex-switch` để chuyển sang tài khoản Codex còn hạn mức trong Cockpit Tools, rồi nối tiếp đúng việc bị dừng (`job continue ID` / `--resume`) với sandbox và quyền ghi đã duyệt (người dùng 2026-11-30). Không chuyển khi còn job Codex khác đang chạy.
 - Mã 4: bảo người dùng chạy `codex login` trong terminal. Không thử lại.
 - Mã khác 0: báo nguyên văn các dòng `[codex]`. Không tự đổi model / effort khi chưa hỏi.
 
